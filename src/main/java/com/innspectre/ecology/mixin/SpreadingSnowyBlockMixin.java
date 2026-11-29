@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SpreadingSnowyBlockMixin {
 
     private static final int SPREAD_CHANCE = 16;
+    private static final int MIN_SPREAD_LIGHT = 9;
 
     @Inject(
             method = "randomTick",
@@ -31,18 +32,31 @@ public abstract class SpreadingSnowyBlockMixin {
             RandomSource random,
             CallbackInfo ci
     ) {
-        // Leave mycelium and other spreading blocks completely unchanged.
+        // Only replace vanilla grass behaviour.
         if ((Object) this != Blocks.GRASS_BLOCK) {
             return;
         }
 
-        // Grass no longer dies back into dirt when it gets dark.
+        /*
+         * Ecology grass does NOT die into dirt because of darkness.
+         *
+         * We cancel the vanilla random tick here so vanilla cannot
+         * perform its normal grass -> dirt behaviour.
+         */
+        if (level.getMaxLocalRawBrightness(pos.above()) < MIN_SPREAD_LIGHT) {
+            ci.cancel();
+            return;
+        }
+
+        // Not every grass tick needs to attempt spreading.
         if (random.nextInt(SPREAD_CHANCE) != 0) {
             ci.cancel();
             return;
         }
 
-        // Attempt to spread into nearby dirt.
+        /*
+         * Spread patched grass into nearby dirt.
+         */
         for (int i = 0; i < 4; i++) {
             BlockPos target = pos.offset(
                     random.nextInt(3) - 1,
@@ -54,7 +68,7 @@ public abstract class SpreadingSnowyBlockMixin {
 
             if (targetState.is(Blocks.DIRT)
                     && level.getFluidState(target).isEmpty()
-                    && level.getMaxLocalRawBrightness(target.above()) >= 9) {
+                    && level.getMaxLocalRawBrightness(target.above()) >= MIN_SPREAD_LIGHT) {
 
                 level.setBlock(
                         target,
@@ -64,6 +78,7 @@ public abstract class SpreadingSnowyBlockMixin {
             }
         }
 
+        // Vanilla grass random-tick behaviour is completely replaced.
         ci.cancel();
     }
 }
