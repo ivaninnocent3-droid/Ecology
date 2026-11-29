@@ -1,4 +1,3 @@
-
 package com.innspectre.ecology.mixin;
 
 import com.innspectre.ecology.block.ModBlocks;
@@ -37,24 +36,13 @@ public abstract class SpreadingSnowyBlockMixin {
             return;
         }
 
-        // Grass dies back into dirt when there isn't enough light.
-        if (level.getMaxLocalRawBrightness(pos.above()) < 9) {
-            level.setBlock(
-                    pos,
-                    Blocks.DIRT.defaultBlockState(),
-                    3
-            );
-
-            ci.cancel();
-            return;
-        }
-
+        // Grass no longer dies back into dirt when it gets dark.
         if (random.nextInt(SPREAD_CHANCE) != 0) {
             ci.cancel();
             return;
         }
 
-        // Attempt to spread into nearby dirt, just like vanilla grass.
+        // Attempt to spread into nearby dirt.
         for (int i = 0; i < 4; i++) {
             BlockPos target = pos.offset(
                     random.nextInt(3) - 1,
@@ -76,7 +64,6 @@ public abstract class SpreadingSnowyBlockMixin {
             }
         }
 
-        // We've handled this tick ourselves.
         ci.cancel();
     }
 }
