@@ -18,7 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SpreadingSnowyBlockMixin {
 
     private static final int SPREAD_CHANCE = 16;
-    private static final int MIN_SPREAD_LIGHT = 9;
+    private static final int MIN_SPREAD_LIGHT = 4;
+    private static final int MIN_TARGET_LIGHT = 6;
+    private static final int SHADE_SEARCH_RADIUS = 6;
+    private static final int SHADE_SAMPLES = 8;
 
     @Inject(
             method = "randomTick",
@@ -37,26 +40,18 @@ public abstract class SpreadingSnowyBlockMixin {
             return;
         }
 
-        /*
-         * Ecology grass does NOT die into dirt because of darkness.
-         *
-         * We cancel the vanilla random tick here so vanilla cannot
-         * perform its normal grass -> dirt behaviour.
-         */
+        // Ecology grass does not decay into dirt. Keep the vanilla tick
+        // cancelled even when this source is too dark to spread.
         if (level.getMaxLocalRawBrightness(pos.above()) < MIN_SPREAD_LIGHT) {
             ci.cancel();
             return;
         }
 
-        // Not every grass tick needs to attempt spreading.
         if (random.nextInt(SPREAD_CHANCE) != 0) {
             ci.cancel();
             return;
         }
 
-        /*
-         * Spread patched grass into nearby dirt.
-         */
         for (int i = 0; i < 4; i++) {
             BlockPos target = pos.offset(
                     random.nextInt(3) - 1,
@@ -65,20 +60,60 @@ public abstract class SpreadingSnowyBlockMixin {
             );
 
             BlockState targetState = level.getBlockState(target);
-
-            if (targetState.is(Blocks.DIRT)
-                    && level.getFluidState(target).isEmpty()
-                    && level.getMaxLocalRawBrightness(target.above()) >= MIN_SPREAD_LIGHT) {
-
-                level.setBlock(
-                        target,
-                        ModBlocks.PATCHED_GRASS.defaultBlockState(),
-                        3
-                );
+            if (!targetState.is(Blocks.DIRT)
+                    || !level.getFluidState(target).isEmpty()) {
+                continue;
             }
+
+            // Avoid underground cave spread while allowing dim woodland shade.
+            if (level.getMaxLocalRawBrightness(target.above()) < MIN_TARGET_LIGHT) {
+                continue;
+            }
+
+            // A shaded target is immediately eligible. Dirt in a small
+            // gap can also be colonised when shade exists within six blocks.
+            if (!isShadedOrNearShade(level, target, random)) {
+                continue;
+            }
+
+            level.setBlock(
+                    target,
+                    ModBlocks.PATCHED_GRASS.defaultBlockState(),
+                    3
+            );
         }
 
         // Vanilla grass random-tick behaviour is completely replaced.
         ci.cancel();
+    }
+
+    private static boolean isShadedOrNearShade(
+            ServerLevel level,
+            BlockPos target,
+            RandomSource random
+    ) {
+        if (!level.canSeeSky(target.above())) {
+            return true;
+        }
+
+        int radiusSquared = SHADE_SEARCH_RADIUS * SHADE_SEARCH_RADIUS;
+        for (int sample = 0; sample < SHADE_SAMPLES; sample++) {
+            int dx = random.nextInt(SHADE_SEARCH_RADIUS * 2 + 1)
+                    - SHADE_SEARCH_RADIUS;
+            int dz = random.nextInt(SHADE_SEARCH_RADIUS * 2 + 1)
+                    - SHADE_SEARCH_RADIUS;
+
+            if (dx * dx + dz * dz > radiusSquared) {
+                continue;
+            }
+
+            BlockPos samplePos = target.offset(dx, 0, dz);
+            if (level.getMaxLocalRawBrightness(samplePos.above()) >= MIN_TARGET_LIGHT
+                    && !level.canSeeSky(samplePos.above())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
