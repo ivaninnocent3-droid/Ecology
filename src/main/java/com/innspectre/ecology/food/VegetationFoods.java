@@ -8,6 +8,7 @@ import com.innspectre.ecology.block.*;
 
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.cow.MushroomCow;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
@@ -51,6 +52,26 @@ public final class VegetationFoods {
                 new FoodNutrition(1),
                 null
             ));
+        }
+
+        // Mooshrooms live on grassless mushroom islands: they graze mycelium
+        // without changing it (so islands are never stripped bare) and eat
+        // mushrooms. They still eat grass like cows elsewhere.
+        if (animal instanceof MushroomCow) {
+            if (block == Blocks.MYCELIUM) {
+                return Optional.of(new VegetationFood(
+                    block,
+                    new FoodNutrition(3),
+                    null
+                ));
+            }
+            if (block == Blocks.BROWN_MUSHROOM || block == Blocks.RED_MUSHROOM) {
+                return Optional.of(new VegetationFood(
+                    block,
+                    new FoodNutrition(6),
+                    Blocks.AIR.defaultBlockState()
+                ));
+            }
         }
 
         // Patched Grass provides very little nutrition.

@@ -15,6 +15,7 @@ public class NeedCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("need")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("type", StringArgumentType.word())
                     .suggests((context, builder) -> {
                         for (NeedType type : NeedType.values()) {

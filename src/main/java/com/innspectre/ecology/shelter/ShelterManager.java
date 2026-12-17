@@ -1,18 +1,21 @@
 package com.innspectre.ecology.shelter;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import java.util.WeakHashMap;
+
+import com.innspectre.ecology.PlayerOwned;
+import com.innspectre.ecology.food.FoodProfiles;
 import com.innspectre.ecology.herd.Herd;
 import com.innspectre.ecology.herd.HerdManager;
+import com.innspectre.ecology.herd.HerdProfiles;
 import com.innspectre.ecology.herd.HerdRegistry;
 import com.innspectre.ecology.need.NeedManager;
-import java.util.WeakHashMap;
-import net.minecraft.world.entity.PathfinderMob;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 import net.minecraft.core.BlockPos;
@@ -23,12 +26,26 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
-import net.minecraft.world.phys.Vec3;
 
+/**
+ * Night-time shelter search for herds and lone animals, and the periodic
+ * need update that uses each animal's shelter status.
+ *
+ * Like HerdTicker, it only walks a per-level set of loaded animals it cares
+ * about (tracked on entity load/unload), never every entity in the level:
+ * animals with a shelter profile, herdable animals (herd members are looked
+ * up by UUID) and animals whose hunger/thirst are tracked.
+ */
 public final class ShelterManager {
 
     private static final long SEARCH_RETRY_DELAY = 200L;
     private static final long MAX_SEARCH_TIME = 6000L;
+
+    /**
+     * Needs decay by elapsed time (NeedManager.advance), so advancing them
+     * once a second gives the same totals as every tick at 1/20 of the cost.
+     */
+    private static final long NEED_UPDATE_INTERVAL = 20L;
 
     // Runtime-only shelter state for animals that do not belong to a herd.
     private static final Map<UUID, IndividualShelterState> INDIVIDUAL_SHELTERS =
@@ -48,13 +65,43 @@ public final class ShelterManager {
 
 
 
+    /** Loaded animals this manager cares about, per level, by UUID. */
+    private static final Map<ServerLevel, Map<UUID, PathfinderMob>> TRACKED =
+            new WeakHashMap<>();
+
     private ShelterManager() {
     }
 
     public static void register() {
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof PathfinderMob animal && isRelevant(animal)) {
+                TRACKED.computeIfAbsent(level, key -> new LinkedHashMap<>())
+                        .put(animal.getUUID(), animal);
+            }
+        });
+
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            Map<UUID, PathfinderMob> tracked = TRACKED.get(level);
+            if (tracked != null) {
+                tracked.remove(entity.getUUID(), entity);
+            }
+            INDIVIDUAL_SHELTERS.remove(entity.getUUID());
+        });
+
         ServerTickEvents.END_LEVEL_TICK.register(
                 ShelterManager::tickLevel
         );
+    }
+
+    /**
+     * Shelter species, herd species and need-tracked species. The last two
+     * checks cover animals whose needs were saved before a profile change.
+     */
+    private static boolean isRelevant(PathfinderMob animal) {
+        return ShelterProfiles.get(animal.getType()).isPresent()
+                || HerdProfiles.get(animal.getType()).isPresent()
+                || FoodProfiles.get(animal.getType()).isPresent()
+                || NeedManager.hasTrackedNeeds(animal);
     }
 
     public static boolean isShelterTime(ServerLevel level) {
@@ -76,32 +123,44 @@ public final class ShelterManager {
         long currentTime = level.getGameTime();
 
         HerdRegistry registry = HerdRegistry.get(level);
+        boolean shelterTime = isShelterTime(level);
+        boolean updateNeeds = currentTime % NEED_UPDATE_INTERVAL == 0;
+        Map<UUID, PathfinderMob> loadedAnimals =
+                TRACKED.getOrDefault(level, Map.of());
 
-        Map<UUID, Entity> loadedEntities = new LinkedHashMap<>();
-
-        for (Entity entity : level.getAllEntities()) {
-            loadedEntities.put(entity.getUUID(), entity);
+        // Daytime: nothing to search for. Reset shelter state and, once a
+        // second, advance needs.
+        if (!shelterTime) {
+            INDIVIDUAL_SHELTERS.clear();
+            for (Herd herd : registry.herds()) {
+                herd.resetShelterState();
+            }
+            if (updateNeeds) {
+                advanceNeeds(level, loadedAnimals);
+            }
+            return;
         }
 
-        if (!isShelterTime(level)) {
-            INDIVIDUAL_SHELTERS.clear();
-        } else {
-            // Process supported animals that aren't currently members of a herd.
-            for (Entity entity : loadedEntities.values()) {
-                if (!(entity instanceof PathfinderMob animal)
-                        || !animal.isAlive()
-                        || HerdManager.getHerd(animal).isPresent()
-                        || ShelterProfiles.get(animal.getType()).isEmpty()) {
-                    continue;
-                }
-
-                processIndividualAnimal(level, animal, currentTime);
+        // Process supported animals that aren't currently members of a herd.
+        for (PathfinderMob animal : loadedAnimals.values()) {
+            if (!animal.isAlive()
+                    || HerdManager.getHerd(animal).isPresent()
+                    || ShelterProfiles.get(animal.getType()).isEmpty()) {
+                continue;
             }
+
+            processIndividualAnimal(level, animal, currentTime);
         }
 
         for (Herd herd : registry.herds()) {
 
-            if (!isShelterTime(level)) {
+            // Herds of species that don't shelter (wolves hunt at night;
+            // donkeys, llamas, mooshrooms have no shelter profile yet) must
+            // not be marked as sheltering: that would switch off herd
+            // cohesion and forage exploration all night.
+            var profile = ShelterProfiles.get(herd.species());
+
+            if (profile.isEmpty()) {
                 herd.resetShelterState();
                 continue;
             }
@@ -117,17 +176,11 @@ public final class ShelterManager {
             if (currentTime - herd.shelterSearchStartedAt()
                     >= MAX_SEARCH_TIME) {
 
-                createFallbackTarget(level, herd, loadedEntities);
+                createFallbackTarget(level, herd, loadedAnimals);
                 continue;
             }
 
             if (currentTime < herd.nextShelterSearchTick()) {
-                continue;
-            }
-
-            var profile = ShelterProfiles.get(herd.species());
-
-            if (profile.isEmpty()) {
                 continue;
             }
 
@@ -141,7 +194,7 @@ public final class ShelterManager {
             }
 
             List<UUID> loadedMemberIds = herd.members().stream()
-                    .filter(loadedEntities::containsKey)
+                    .filter(loadedAnimals::containsKey)
                     .toList();
 
             if (loadedMemberIds.isEmpty()) {
@@ -167,17 +220,27 @@ public final class ShelterManager {
             }
         }
 
-        // Advance needs using each animal's actual shelter status.
-        for (Entity entity : loadedEntities.values()) {
-            boolean sheltered = isProperlySheltered(level, entity);
-            NeedManager.advance(entity, sheltered);
+        if (updateNeeds) {
+            advanceNeeds(level, loadedAnimals);
+        }
+    }
+
+    /** Advances needs using each animal's actual shelter status. */
+    private static void advanceNeeds(
+            ServerLevel level,
+            Map<UUID, PathfinderMob> loadedAnimals
+    ) {
+        for (PathfinderMob animal : loadedAnimals.values()) {
+            if (animal.isAlive()) {
+                NeedManager.advance(animal, isProperlySheltered(level, animal));
+            }
         }
     }
 
     private static void createFallbackTarget(
             ServerLevel level,
             Herd herd,
-            Map<UUID, Entity> loadedEntities
+            Map<UUID, PathfinderMob> loadedAnimals
     ) {
         Map<UUID, BlockPos> assignments = new LinkedHashMap<>();
 
@@ -185,7 +248,7 @@ public final class ShelterManager {
                 .map(BlockPos::containing)
                 .orElseGet(() -> {
                     for (UUID member : herd.members()) {
-                        Entity entity = loadedEntities.get(member);
+                        Entity entity = loadedAnimals.get(member);
 
                         if (entity != null) {
                             return entity.blockPosition();
@@ -196,7 +259,7 @@ public final class ShelterManager {
                 });
 
         for (UUID member : herd.members()) {
-            Entity entity = loadedEntities.get(member);
+            Entity entity = loadedAnimals.get(member);
 
             if (entity != null) {
                 // Each loaded animal stays where it currently is.
@@ -257,8 +320,9 @@ public final class ShelterManager {
     ) {
         UUID animalId = animal.getUUID();
 
-        // Herd members use their herd's shared shelter search instead.
-        if (HerdManager.getHerd(animal).isPresent()) {
+        // Herd members use their herd's shared shelter search instead, and
+        // tamed animals stay with their player.
+        if (HerdManager.getHerd(animal).isPresent() || PlayerOwned.isOwned(animal)) {
             INDIVIDUAL_SHELTERS.remove(animalId);
             return;
         }

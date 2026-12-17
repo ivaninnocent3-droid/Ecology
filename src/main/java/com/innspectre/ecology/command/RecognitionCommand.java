@@ -20,6 +20,7 @@ public class RecognitionCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("recognition")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("get")
                     .executes(context -> {
                         var player = context.getSource().getPlayerOrException();

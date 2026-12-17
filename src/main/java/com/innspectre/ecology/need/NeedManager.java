@@ -1,12 +1,13 @@
 package com.innspectre.ecology.need;
 
 import java.util.EnumMap;
+
+import com.innspectre.ecology.PlayerOwned;
 import java.util.Map;
 
 import com.innspectre.ecology.Ecology;
 
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.animal.wolf.Wolf;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -71,10 +72,21 @@ public class NeedManager {
         }
 
         int clamped = Math.clamp(value, 0, type.max());
+        AttachmentType<NeedState> attachment = ATTACHMENTS.get(type);
+        NeedState previous = entity.getAttached(attachment);
 
+        // Needs are advanced periodically (ShelterManager), so keep the time
+        // that has not been applied yet instead of discarding it. A paused
+        // need had no running clock, so it restarts from now.
+        boolean keepClock = previous != null && !previous.paused();
         entity.setAttached(
-                ATTACHMENTS.get(type),
-                new NeedState(clamped, now(entity), false, 0L)
+                attachment,
+                new NeedState(
+                        clamped,
+                        keepClock ? previous.lastUpdated() : now(entity),
+                        false,
+                        keepClock ? previous.decayProgress() : 0L
+                )
         );
     }
 
@@ -192,7 +204,8 @@ public class NeedManager {
         return entity.level().getGameTime();
     }
 
+    /** Tamed animals don't take part in hunger and thirst (PlayerOwned). */
     private static boolean isExempt(Entity entity) {
-        return entity instanceof Wolf wolf && wolf.isTame();
+        return PlayerOwned.isOwned(entity);
     }
 }

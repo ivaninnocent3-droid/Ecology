@@ -4,7 +4,7 @@ package com.innspectre.ecology.temperament;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.wolf.Wolf;
-import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.cow.AbstractCow;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.chicken.Chicken;
 import com.innspectre.ecology.recognition.RecognitionManager;
@@ -73,7 +73,7 @@ public enum AnimalTemperament {
     public static AnimalTemperament forEntity(Entity entity) {
         if (entity instanceof Chicken) return CHICKEN;
         if (entity instanceof Sheep) return SHEEP;
-        if (entity instanceof Cow) return COW;
+        if (entity instanceof AbstractCow) return COW;
         if (entity instanceof Pig) return PIG;
         if (entity instanceof Wolf) return WOLF;
 
@@ -83,7 +83,7 @@ public enum AnimalTemperament {
     public static boolean supports(Entity entity) {
         return entity instanceof Chicken
                 || entity instanceof Sheep
-                || entity instanceof Cow
+                || entity instanceof AbstractCow
                 || entity instanceof Pig
                 || entity instanceof Wolf;
     }

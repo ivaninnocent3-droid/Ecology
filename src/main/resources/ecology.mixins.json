@@ -3,7 +3,6 @@
 	"package": "com.innspectre.ecology.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"ExampleMixin",
 		"SheepMixin",
 		"SheepAccessor",
 		"ChickenMixin",
@@ -18,6 +17,7 @@
 		"CowMixin",
 		"PigMixin",
 		"WolfMixin",
+		"FoxMixin",
 		"NearestAttackableTargetGoalAccessor",
 		"SpreadingSnowyBlockMixin",
 		"AnimalActionEntityMixin"

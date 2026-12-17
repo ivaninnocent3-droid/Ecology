@@ -1,5 +1,7 @@
 package com.innspectre.ecology;
 
+import com.innspectre.ecology.data.EcologyData;
+
 import net.fabricmc.api.ModInitializer;
 
 import net.minecraft.resources.Identifier;
@@ -32,6 +34,7 @@ public class Ecology implements ModInitializer {
 		// Proceed with mild caution.
 
 		NeedManager.initialize();
+		EcologyData.register();
 		ModBlocks.initialize();
 		NeedEvents.register();
 		SurvivalEvents.register();
@@ -46,7 +49,7 @@ public class Ecology implements ModInitializer {
 		IndividualThreatTicker.register();
 		AnimalSpawning.register();
 		NaturalBreedingManager.register();
-		LOGGER.info("Hello Fabric world!");
+		LOGGER.info("Ecology initialised.");
 	}
 
 	public static Identifier id(String path) {

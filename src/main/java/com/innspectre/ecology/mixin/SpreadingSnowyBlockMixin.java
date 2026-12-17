@@ -1,5 +1,7 @@
 package com.innspectre.ecology.mixin;
 
+import com.innspectre.ecology.block.ForestFloor;
+import com.innspectre.ecology.block.GrassLight;
 import com.innspectre.ecology.block.ModBlocks;
 
 import net.minecraft.core.BlockPos;
@@ -17,12 +19,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(SpreadingSnowyBlock.class)
 public abstract class SpreadingSnowyBlockMixin {
 
+    /** Chance per random tick that shaded grass becomes patched grass. */
+    private static final int SHADE_PATCH_CHANCE = 48;
+    /** Chance per random tick that dark grass becomes patched (then dirt). */
+    private static final int DARK_PATCH_CHANCE = 16;
+    /** Chance per random tick of trying to spread onto nearby dirt. */
     private static final int SPREAD_CHANCE = 16;
-    private static final int MIN_SPREAD_LIGHT = 4;
-    private static final int MIN_TARGET_LIGHT = 6;
-    private static final int SHADE_SEARCH_RADIUS = 6;
-    private static final int SHADE_SAMPLES = 8;
 
+    /**
+     * Replaces vanilla grass's random tick. Light is judged by GrassLight
+     * (stored sky/block light, so the time of day changes nothing):
+     * <ul>
+     *   <li>OPEN grass stays grass, except on a forest floor outside a
+     *       clearing, where it slowly turns patched (ForestFloor).</li>
+     *   <li>SHADED grass (canopy, overhang, roof) slowly turns patched.</li>
+     *   <li>DARK grass (solid block on top, caves) turns patched faster;
+     *       PatchedGrassBlock then lets it die back to dirt.</li>
+     * </ul>
+     * Spreading: open dirt becomes grass, shaded dirt patched grass (forest
+     * floors outside clearings: patched too); dark dirt is never colonised.
+     */
     @Inject(
             method = "randomTick",
             at = @At("HEAD"),
@@ -39,16 +55,22 @@ public abstract class SpreadingSnowyBlockMixin {
         if ((Object) this != Blocks.GRASS_BLOCK) {
             return;
         }
+        // Vanilla grass random-tick behaviour is completely replaced.
+        ci.cancel();
 
-        // Ecology grass does not decay into dirt. Keep the vanilla tick
-        // cancelled even when this source is too dark to spread.
-        if (level.getMaxLocalRawBrightness(pos.above()) < MIN_SPREAD_LIGHT) {
-            ci.cancel();
+        GrassLight.Exposure exposure = GrassLight.of(level, pos);
+        int patchChance = switch (exposure) {
+            case DARK -> DARK_PATCH_CHANCE;
+            case SHADED -> SHADE_PATCH_CHANCE;
+            case OPEN -> ForestFloor.isForest(level, pos) ? SHADE_PATCH_CHANCE : 0;
+        };
+        if (patchChance > 0 && random.nextInt(patchChance) == 0
+                && (exposure != GrassLight.Exposure.OPEN || !ForestFloor.isClearing(level, pos))) {
+            level.setBlock(pos, ModBlocks.PATCHED_GRASS.defaultBlockState(), 3);
             return;
         }
 
-        if (random.nextInt(SPREAD_CHANCE) != 0) {
-            ci.cancel();
+        if (exposure == GrassLight.Exposure.DARK || random.nextInt(SPREAD_CHANCE) != 0) {
             return;
         }
 
@@ -59,61 +81,22 @@ public abstract class SpreadingSnowyBlockMixin {
                     random.nextInt(3) - 1
             );
 
-            BlockState targetState = level.getBlockState(target);
-            if (!targetState.is(Blocks.DIRT)
-                    || !level.getFluidState(target).isEmpty()) {
+            if (!level.getBlockState(target).is(Blocks.DIRT)
+                    || !level.getFluidState(target).isEmpty()
+                    || !level.getBlockState(target.above()).isAir()) {
                 continue;
             }
 
-            // Avoid underground cave spread while allowing dim woodland shade.
-            if (level.getMaxLocalRawBrightness(target.above()) < MIN_TARGET_LIGHT) {
-                continue;
-            }
-
-            // A shaded target is immediately eligible. Dirt in a small
-            // gap can also be colonised when shade exists within six blocks.
-            if (!isShadedOrNearShade(level, target, random)) {
-                continue;
-            }
-
-            level.setBlock(
-                    target,
-                    ModBlocks.PATCHED_GRASS.defaultBlockState(),
-                    3
-            );
-        }
-
-        // Vanilla grass random-tick behaviour is completely replaced.
-        ci.cancel();
-    }
-
-    private static boolean isShadedOrNearShade(
-            ServerLevel level,
-            BlockPos target,
-            RandomSource random
-    ) {
-        if (!level.canSeeSky(target.above())) {
-            return true;
-        }
-
-        int radiusSquared = SHADE_SEARCH_RADIUS * SHADE_SEARCH_RADIUS;
-        for (int sample = 0; sample < SHADE_SAMPLES; sample++) {
-            int dx = random.nextInt(SHADE_SEARCH_RADIUS * 2 + 1)
-                    - SHADE_SEARCH_RADIUS;
-            int dz = random.nextInt(SHADE_SEARCH_RADIUS * 2 + 1)
-                    - SHADE_SEARCH_RADIUS;
-
-            if (dx * dx + dz * dz > radiusSquared) {
-                continue;
-            }
-
-            BlockPos samplePos = target.offset(dx, 0, dz);
-            if (level.getMaxLocalRawBrightness(samplePos.above()) >= MIN_TARGET_LIGHT
-                    && !level.canSeeSky(samplePos.above())) {
-                return true;
+            BlockState spread = switch (GrassLight.of(level, target)) {
+                case DARK -> null; // no spread into caves or under blocks
+                case SHADED -> ModBlocks.PATCHED_GRASS.defaultBlockState();
+                case OPEN -> ForestFloor.isForest(level, target) && !ForestFloor.isClearing(level, target)
+                        ? ModBlocks.PATCHED_GRASS.defaultBlockState()
+                        : Blocks.GRASS_BLOCK.defaultBlockState();
+            };
+            if (spread != null) {
+                level.setBlock(target, spread, 3);
             }
         }
-
-        return false;
     }
 }

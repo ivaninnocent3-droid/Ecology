@@ -36,8 +36,40 @@ public final class AnimalSpawning {
                             resizeSpawnGroup(spawns, EntityTypes.PIG, 3, 6);
                             resizeSpawnGroup(spawns, EntityTypes.CHICKEN, 6, 8);
                             resizeSpawnGroup(spawns, EntityTypes.WOLF, 2, 6);
+                            // Bigger groups so the new herd species can form herds.
+                            resizeSpawnGroup(spawns, EntityTypes.DONKEY, 2, 5);
+                            resizeSpawnGroup(spawns, EntityTypes.LLAMA, 4, 8);
+                            // Vanilla never spawns mules naturally; add small
+                            // groups wherever donkeys spawn.
+                            addCompanionSpawn(spawns, EntityTypes.DONKEY,
+                                    EntityTypes.MULE, 1, 1, 3);
                         }
                 );
+    }
+
+    /**
+     * Adds a spawn for {@code companion} only in biomes where {@code host}
+     * already spawns, unless the companion is already there.
+     */
+    private static void addCompanionSpawn(
+            MobSpawnSettingsContext spawns,
+            EntityType<?> host,
+            EntityType<?> companion,
+            int weight,
+            int minSize,
+            int maxSize
+    ) {
+        List<Weighted<SpawnerData>> existing =
+                spawns.getMobs(MobCategory.CREATURE);
+
+        boolean hasHost = existing.stream()
+                .anyMatch(entry -> entry.value().type() == host);
+        boolean hasCompanion = existing.stream()
+                .anyMatch(entry -> entry.value().type() == companion);
+
+        if (hasHost && !hasCompanion) {
+            spawns.addSpawn(companion, weight, UniformInt.of(minSize, maxSize));
+        }
     }
 
     private static void resizeSpawnGroup(

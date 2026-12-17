@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
+import com.innspectre.ecology.PlayerOwned;
 import com.innspectre.ecology.food.ForageExplorationManager;
 import com.innspectre.ecology.need.NeedManager;
 import com.innspectre.ecology.need.NeedType;
@@ -83,6 +84,13 @@ public final class HerdTicker {
             }
 
             Optional<Herd> current = registry.getHerdOf(mob.getUUID());
+
+            // Tamed animals belong to their player, not to a wild herd.
+            if (PlayerOwned.isOwned(mob)) {
+                current.ifPresent(herd -> leaveHerd(mob, herd, profile, tick));
+                continue;
+            }
+
             if (current.isPresent()) {
                 maybeLeave(level, mob, current.get(), profile, tick);
             } else {

@@ -22,10 +22,9 @@ public final class SurvivalEvents {
             return;
         }
 
-        for (var entity : level.getAllEntities()) {
-            if (!(entity instanceof Animal animal)
-                    || !animal.isAlive()
-                    || !NeedManager.hasTrackedNeeds(animal)) {
+        // Only animals with tracked needs; a copy, because damage can kill.
+        for (Animal animal : NeedTrackedAnimals.snapshot(level)) {
+            if (!animal.isAlive() || !NeedManager.hasTrackedNeeds(animal)) {
                 continue;
             }
 

@@ -27,7 +27,7 @@ import com.innspectre.ecology.herd.HerdRegistry;
  *   /herd list            list every herd in this dimension
  *   /herd clear           dissolve every herd in this dimension
  *
- * No permission check is set, so anyone on the server can use it. Add one before sharing.
+ * Requires permission level 2 (gamemaster), like vanilla cheat commands.
  */
 public final class HerdCommand {
 
@@ -39,6 +39,7 @@ public final class HerdCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(Commands.literal("herd")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("form")
                                 .then(Commands.argument("radius", DoubleArgumentType.doubleArg(1.0, 64.0))
                                         .executes(ctx -> form(

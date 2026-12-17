@@ -3,13 +3,13 @@
 	"id": "ecology",
 	"version": "${version}",
 	"name": "Ecology",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "Animal ecology simulation: hunger and thirst, grazing, water-seeking, shelter, herds, threat responses, recognition, natural breeding and wolf predation.",
 	"authors": [
-		"Me!"
+		"InnSpectre"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/ivaninnocent3-droid/Ecology",
+		"sources": "https://github.com/ivaninnocent3-droid/Ecology"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/ecology/icon.png",

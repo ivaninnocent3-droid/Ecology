@@ -19,6 +19,8 @@ import com.innspectre.ecology.food.ForageExplorationGoal;
 import com.innspectre.ecology.food.SeekFoodGoal;
 import com.innspectre.ecology.herd.HerdCohesionGoal;
 import com.innspectre.ecology.recognition.RecognitionInteraction;
+import com.innspectre.ecology.shelter.SeekShelterGoal;
+import com.innspectre.ecology.shelter.ShelterProfiles;
 
 @Mixin(AbstractHorse.class)
 public abstract class AbstractHorseMixin {
@@ -83,6 +85,11 @@ public abstract class AbstractHorseMixin {
             ));
 
             goals.addGoal(5, new ForageExplorationGoal(horse, 1.0));
+        }
+
+        // Only species with a shelter profile (horses, not donkeys/llamas).
+        if (ShelterProfiles.get(horse.getType()).isPresent()) {
+            goals.addGoal(4, new SeekShelterGoal(horse, 1.0));
         }
 
         goals.addGoal(6, new HerdCohesionGoal(horse, 1.0));

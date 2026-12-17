@@ -12,9 +12,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.player.Player;
 
-import net.minecraft.world.entity.animal.wolf.Wolf;
 
-import com.innspectre.ecology.food.LargePreyProfiles;
+import com.innspectre.ecology.PlayerOwned;
+import com.innspectre.ecology.predation.PredatorProfile;
+import com.innspectre.ecology.predation.PredatorProfiles;
+import net.minecraft.world.entity.Mob;
 import com.innspectre.ecology.need.NeedManager;
 import com.innspectre.ecology.need.NeedType;
 
@@ -79,17 +81,18 @@ public abstract class LivingEntityMixin {
     ) {
         LivingEntity prey = (LivingEntity) (Object) this;
 
-        // Only reward wolves for killing supported large prey.
-        if (!LargePreyProfiles.isLargePrey(prey.getType())) {
+        // Reward any predator (PredatorProfiles: wolves, foxes) for killing
+        // a species it hunts.
+        if (!(source.getEntity() instanceof Mob hunter)) {
             return;
         }
 
-        if (!(source.getEntity() instanceof Wolf wolf)) {
-            return;
-        }
+        PredatorProfile profile = PredatorProfiles.get(hunter.getType()).orElse(null);
 
-        // Tamed wolves do not participate in independent hunting.
-        if (wolf.isTame()) {
+        // Tamed hunters do not participate in independent hunting.
+        if (profile == null
+                || PlayerOwned.isOwned(hunter)
+                || !profile.hunts(prey.getType())) {
             return;
         }
 
@@ -97,6 +100,6 @@ public abstract class LivingEntityMixin {
         PredationManager.markPredationKill(prey);
 
         // Restore some hunger to the successful hunter.
-        NeedManager.change(wolf, NeedType.HUNGER, 30);
+        NeedManager.change(hunter, NeedType.HUNGER, profile.hungerPerKill());
     }
 }

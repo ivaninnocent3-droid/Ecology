@@ -6,7 +6,9 @@ import java.util.List;
 import com.mojang.serialization.Codec;
 
 import com.innspectre.ecology.Ecology;
+import com.innspectre.ecology.PlayerOwned;
 import com.innspectre.ecology.need.NeedManager;
+import com.innspectre.ecology.need.NeedTrackedAnimals;
 import com.innspectre.ecology.need.NeedType;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -14,8 +16,8 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.phys.AABB;
 
 public final class NaturalBreedingManager {
@@ -53,11 +55,10 @@ public final class NaturalBreedingManager {
             return;
         }
 
-        for (Entity entity : level.getAllEntities()) {
-            if (!(entity instanceof Animal animal)) {
-                continue;
-            }
-
+        // Only animals with tracked needs can pass canAttemptBreeding, so
+        // walk the tracked set instead of every entity in the level.
+        // A copy: equine births below add entities, which updates the set.
+        for (Animal animal : NeedTrackedAnimals.snapshot(level)) {
             if (!canAttemptBreeding(animal, gameTime)) {
                 continue;
             }
@@ -88,6 +89,21 @@ public final class NaturalBreedingManager {
                 continue;
             }
 
+            // Local carrying capacity (PopulationLimits). Checked after the
+            // chance roll so the area query only runs for real attempts.
+            if (PopulationLimits.isCrowded(level, animal)) {
+                continue;
+            }
+
+            // Vanilla equines only breed when tamed (AbstractHorse.canParent
+            // requires isTamed), so wild horses, donkeys and llamas would
+            // never reproduce through love mode. Spawn the foal directly;
+            // this runs the normal breeding hooks (cooldown, parent ages).
+            if (animal instanceof AbstractHorse) {
+                animal.spawnChildFromBreeding(level, partner);
+                continue;
+            }
+
             // Enter vanilla love mode. The normal breeding goals
             // will handle mating and offspring creation.
             animal.setInLove(null);
@@ -99,9 +115,12 @@ public final class NaturalBreedingManager {
             Animal animal,
             long gameTime
     ) {
+        // Tamed animals report full needs (they're exempt), so without the
+        // PlayerOwned check they would breed on their own in pens.
         if (!animal.isAlive()
                 || animal.isBaby()
                 || animal.isInLove()
+                || PlayerOwned.isOwned(animal)
                 || !NeedManager.hasTrackedNeeds(animal)) {
             return false;
         }

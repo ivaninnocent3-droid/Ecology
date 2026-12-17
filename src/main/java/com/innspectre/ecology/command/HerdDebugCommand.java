@@ -50,6 +50,7 @@ public final class HerdDebugCommand {
     ) {
         dispatcher.register(
                 Commands.literal("herd")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("debug")
                                 .executes(context -> toggleDebug(
                                         context.getSource().getPlayerOrException()

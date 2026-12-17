@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.innspectre.ecology.herd.HerdCohesionGoal;
-import com.innspectre.ecology.predation.WolfHuntTargetGoal;
+import com.innspectre.ecology.predation.HuntTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NonTameRandomTargetGoal;
 import net.minecraft.world.entity.animal.Animal;
 import com.innspectre.ecology.AnimalEcologyGoals;
@@ -37,8 +37,8 @@ public abstract class WolfMixin {
                 && ((NearestAttackableTargetGoalAccessor) goal).ecology$getTargetType() == Animal.class
         );
 
-        // Add hunger-driven hunting.
-        targetGoals.addGoal(5, new WolfHuntTargetGoal(wolf));
+        // Add hunger-driven hunting (tuned by PredatorProfiles).
+        targetGoals.addGoal(5, new HuntTargetGoal(wolf));
         goals.addGoal(6, new HerdCohesionGoal(wolf, 1.0));
     }
 }
