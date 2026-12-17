@@ -70,19 +70,25 @@ jar {
 	}
 }
 
-// configure the maven publication
+// Maven publication: com.innspectre.ecology:ecology:<version>.
+// Ecohaven depends on it by these coordinates.
+//   Local development: gradlew publishToMavenLocal  (into ~/.m2/repository)
+//   Release: upload the jar to Modrinth, where it becomes
+//            maven.modrinth:<project slug>:<version> (not set up yet).
 publishing {
 	publications {
 		create("mavenJava", MavenPublication) {
+			artifactId = "ecology"
 			from components.java
+			pom {
+				name = "Ecology"
+				description = "Animal ecology simulation for Minecraft (Fabric)."
+				url = "https://github.com/ivaninnocent3-droid/Ecology"
+			}
 		}
 	}
-
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
 	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
+		mavenLocal()
 	}
 }
+

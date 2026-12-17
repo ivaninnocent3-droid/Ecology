@@ -3,7 +3,7 @@
 	"id": "ecology",
 	"version": "${version}",
 	"name": "Ecology",
-	"description": "Animal ecology simulation: hunger and thirst, grazing, water-seeking, shelter, herds, threat responses, recognition, natural breeding and wolf predation.",
+	"description": "Animal ecology simulation: hunger and thirst, grazing, water-seeking, shelter, herds, threat responses, recognition, natural breeding, population limits and predation by wolves and foxes.",
 	"authors": [
 		"InnSpectre"
 	],
